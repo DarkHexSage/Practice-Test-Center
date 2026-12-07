@@ -1,0 +1,35 @@
+# Local use without your main Caddy:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+#   open http://localhost:8080/
+# (No password locally; the port is bound to 127.0.0.1 only.)
+services:
+  proxy:
+    image: caddy:2-alpine
+    container_name: practice-proxy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    configs:
+      - source: local_caddyfile
+        target: /etc/caddy/Caddyfile
+    networks:
+      - default
+      - outside
+    depends_on:
+      - web
+      - terminal
+
+configs:
+  local_caddyfile:
+    content: |
+      :8080 {
+        handle /terminal* {
+          reverse_proxy practice-terminal:7681
+        }
+        handle {
+          reverse_proxy practice-web:8080
+        }
+      }
+
+networks:
+  outside: {}

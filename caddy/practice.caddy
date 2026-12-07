@@ -1,0 +1,34 @@
+
+__DOMAIN__ {
+        encode zstd gzip
+
+        header {
+                Strict-Transport-Security "max-age=31536000"
+                X-Frame-Options "SAMEORIGIN"
+                X-Content-Type-Options "nosniff"
+                Referrer-Policy "no-referrer"
+                -Server
+        }
+
+        # This site hands out a real shell: everything requires a login.
+        basic_auth {
+                __USER__ __HASH__
+        }
+
+        # Web terminal (ttyd, WebSocket)
+        handle /terminal* {
+                reverse_proxy practice-terminal:7681
+        }
+
+        # Exam page + checkers
+        handle {
+                request_body {
+                        max_size 64KB
+                }
+                reverse_proxy practice-web:8080 {
+                        transport http {
+                                read_timeout 120s
+                        }
+                }
+        }
+}

@@ -1,0 +1,65 @@
+# Linux Practice Test Center: web terminal (ttyd) + exam page/checkers (PHP).
+#
+# This gives visitors a real shell, so it is boxed in hard:
+#  * Login required: Caddy puts basic auth in front of everything (deploy.sh sets it up).
+#  * No internet: the network is internal-only, so the shell can't download tools or attack
+#    other hosts. Caddy is attached to it to serve the site; nothing is published on the host.
+#  * The only writable space is a 256 MB RAM disk (/challenge) + small tmpfs dirs, so a
+#    candidate can't fill your server's disk. CPU/memory/process limits stop fork bombs.
+#  * Non-root user, no capabilities, no privilege escalation, read-only system files.
+#
+# Deploy: ./deploy.sh <domain>      Reset the exam: docker compose restart terminal
+name: practice
+
+services:
+  terminal:
+    build: ./terminal
+    container_name: practice-terminal
+    restart: unless-stopped
+    hostname: testcenter
+    environment:
+      MAX_SESSIONS: "${MAX_SESSIONS:-3}"
+    volumes:
+      - challenge:/challenge
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /home/candidate:size=16m,uid=1000,gid=1000,mode=0755
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 200
+    ulimits:
+      nofile: 1024
+
+  web:
+    build: ./web
+    container_name: practice-web
+    restart: unless-stopped
+    volumes:
+      - challenge:/challenge:ro      # checkers only read the candidate's files
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    depends_on:
+      - terminal
+
+volumes:
+  # RAM-backed and size-capped: the only place a candidate can write files.
+  challenge:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=256m,uid=1000,gid=1000,mode=0755"
+
+networks:
+  default:
+    internal: true   # no route to the internet from either container
